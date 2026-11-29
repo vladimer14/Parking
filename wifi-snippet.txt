@@ -1,0 +1,15 @@
+﻿## WiFi / Fixed Communication (ESP32 + Web App)
+
+1. **Set WiFi in `Sketch.ino`** (top of file):
+   ```cpp
+   const char* WIFI_SSID = "YOUR_WIFI_SSID";
+   const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
+   ```
+   Use the same SSID/password as the network your PC/phone will use.
+2. **Upload** `Sketch.ino` to the ESP32 and open Serial Monitor at `115200`.
+3. Note the ESP32 IP printed on boot/serial (e.g. `wifi_connected` reason). The LCD also shows the last IP octet.
+4. **In the web app Settings**: enter WiFi SSID, password, and ESP32 IP/Host; click **Save WiFi Settings**. Use **Copy Sketch Config** to copy matching C++ lines for `Sketch.ino`.
+5. Click **Connect via WiFi**. The dashboard polls `http://<ESP32-IP>/api/status` every 2s and sends commands to `/api/command?cmd=...`.
+6. **Serial fallback**: Click **Connect Serial** for USB/Web Serial connection.
+
+> The web app stores WiFi settings in browser `localStorage` for convenience. The ESP32 must be compiled with the same SSID/password; browsers cannot change ESP32 firmware WiFi credentials at runtime.

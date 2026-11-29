@@ -1,0 +1,40 @@
+﻿{
+  "version": 1,
+  "author": "Kilo",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-devkit-c-v4", "id": "esp", "top": -9.6, "left": -43.24, "attrs": {} },
+    { "type": "wokwi-hc-sr04", "id": "entry", "top": -200, "left": -220, "attrs": { "distance": "200" } },
+    { "type": "wokwi-hc-sr04", "id": "exit", "top": -200, "left": 120, "attrs": { "distance": "200" } },
+    { "type": "wokwi-servo", "id": "servo1", "top": 170, "left": -260, "attrs": {} },
+    { "type": "wokwi-lcd1602", "id": "lcd1", "top": 170, "left": 120, "attrs": { "pins": "i2c" } },
+    { "type": "wokwi-buzzer", "id": "bz1", "top": 40, "left": 240, "attrs": { "volume": "0.1" } }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+
+    [ "entry:VCC", "esp:5V", "red", [ "v0" ] ],
+    [ "entry:GND", "esp:GND.1", "black", [ "v0" ] ],
+    [ "entry:TRIG", "esp:5", "green", [ "v0" ] ],
+    [ "entry:ECHO", "esp:18", "green", [ "v0" ] ],
+
+    [ "exit:VCC", "esp:5V", "red", [ "v0" ] ],
+    [ "exit:GND", "esp:GND.1", "black", [ "v0" ] ],
+    [ "exit:TRIG", "esp:17", "green", [ "v0" ] ],
+    [ "exit:ECHO", "esp:16", "green", [ "v0" ] ],
+
+    [ "servo1:V+", "esp:5V", "red", [ "v0" ] ],
+    [ "servo1:GND", "esp:GND.2", "black", [ "v0" ] ],
+    [ "servo1:PWM", "esp:13", "orange", [ "v0" ] ],
+
+    [ "lcd1:GND", "esp:GND.2", "black", [ "v0" ] ],
+    [ "lcd1:VCC", "esp:5V", "red", [ "v0" ] ],
+    [ "lcd1:SDA", "esp:21", "blue", [ "v0" ] ],
+    [ "lcd1:SCL", "esp:22", "yellow", [ "v0" ] ],
+
+    [ "bz1:1", "esp:12", "purple", [ "v0" ] ],
+    [ "bz1:2", "esp:GND.2", "black", [ "v0" ] ]
+  ],
+  "dependencies": {}
+}

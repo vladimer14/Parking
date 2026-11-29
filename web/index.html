@@ -1,0 +1,157 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ESP32 Smart Parking Monitor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="bg-grid"></div>
+  <div class="app">
+    <header class="hero card">
+      <div>
+        <p class="eyebrow">WOKWI ESP32 • SMART PARKING</p>
+        <h1>Parking Monitor</h1>
+        <p class="sub">Real-time slot monitoring, automatic gate control, and parking history for a 20-slot ESP32 prototype.</p>
+      </div>
+      <div class="hero-actions">
+        <div class="connection-pill" id="connectionPill">
+          <span class="dot"></span>
+          <span id="connectionText">Disconnected</span>
+        </div>
+        <button class="btn primary" id="connectBtn">Connect Serial</button>
+        <button class="btn ghost" id="demoBtn">Start Demo</button>
+      </div>
+    </header>
+
+    <section class="stats">
+      <article class="card stat">
+        <div class="stat-label">Available Slots</div>
+        <div class="stat-value" id="availableValue">20</div>
+        <div class="stat-meta" id="availableMeta">of 20 total</div>
+      </article>
+      <article class="card stat">
+        <div class="stat-label">Occupied</div>
+        <div class="stat-value" id="occupiedValue">0</div>
+        <div class="stat-meta">Current vehicles</div>
+      </article>
+      <article class="card stat">
+        <div class="stat-label">Gate</div>
+        <div class="stat-value small" id="gateValue">CLOSED</div>
+        <div class="stat-meta" id="gateMeta">Automatic mode</div>
+      </article>
+      <article class="card stat">
+        <div class="stat-label">Last Event</div>
+        <div class="stat-value small" id="lastEventValue">System ready</div>
+        <div class="stat-meta" id="lastEventTime">Waiting for data</div>
+      </article>
+    </section>
+
+    <main class="grid">
+      <section class="card panel">
+        <div class="panel-head">
+          <h2>Real-time Parking Status</h2>
+          <span class="badge" id="modeBadge">AUTO</span>
+        </div>
+        <div class="slots" id="slotsContainer"></div>
+        <div class="sensors">
+          <div class="sensor">
+            <span>Entry Sensor</span>
+            <strong id="entrySensor">-- cm</strong>
+          </div>
+          <div class="sensor">
+            <span>Exit Sensor</span>
+            <strong id="exitSensor">-- cm</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="card panel">
+        <div class="panel-head">
+          <h2>Automatic Gate Control</h2>
+          <span class="badge subtle" id="gateBadge">SERVO READY</span>
+        </div>
+        <div class="gate-visual">
+          <div class="gate-road">
+            <div class="gate-arm" id="gateArm"></div>
+            <div class="gate-post"></div>
+            <div class="car-icon" id="carIcon">🚗</div>
+          </div>
+          <div class="gate-status" id="gateStatusText">Gate is closed. Entry allowed when slots are available.</div>
+        </div>
+        <div class="controls">
+          <button class="btn primary" id="openGateBtn">Open Gate</button>
+          <button class="btn" id="closeGateBtn">Close Gate</button>
+          <button class="btn" id="autoBtn">Auto Mode</button>
+          <button class="btn danger" id="resetBtn">Reset System</button>
+        </div>
+        <p class="hint">Manual controls send commands over WiFi (HTTP) or Web Serial, depending on the active connection.</p>
+      </section>
+
+      <section class="card panel settings-panel">
+        <div class="panel-head">
+          <h2>ESP32 Connection Settings</h2>
+          <span class="badge subtle" id="wifiBadge">WIFI READY</span>
+        </div>
+        <div class="settings-grid">
+          <label class="field">
+            <span>WiFi SSID</span>
+            <input type="text" id="wifiSsidInput" placeholder="Your WiFi name" autocomplete="off">
+          </label>
+          <label class="field">
+            <span>WiFi Password</span>
+            <input type="password" id="wifiPassInput" placeholder="Your WiFi password" autocomplete="off">
+          </label>
+          <label class="field full">
+            <span>ESP32 IP / Host</span>
+            <input type="text" id="espHostInput" placeholder="e.g. 192.168.1.50" autocomplete="off">
+          </label>
+        </div>
+        <div class="controls settings-actions">
+          <button class="btn primary" id="saveWifiBtn">Save WiFi Settings</button>
+          <button class="btn" id="connectWifiBtn">Connect via WiFi</button>
+          <button class="btn ghost" id="disconnectWifiBtn">Disconnect WiFi</button>
+          <button class="btn ghost" id="copySketchConfigBtn">Copy Sketch Config</button>
+        </div>
+        <p class="hint" id="wifiHint">Save WiFi credentials for dashboard use, set ESP32 IP, then connect via WiFi. Update the same SSID/password in <code>Sketch.ino</code> and upload to ESP32.</p>
+      </section>
+
+      <section class="card panel history-panel">
+        <div class="panel-head">
+          <h2>Parking History</h2>
+          <div class="panel-actions">
+            <button class="btn ghost small-btn" id="clearHistoryBtn">Clear</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Event</th>
+                <th>Details</th>
+                <th>Available</th>
+              </tr>
+            </thead>
+            <tbody id="historyBody">
+              <tr class="empty-row"><td colspan="4">No events yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer card">
+      <div>
+        <strong>Integration:</strong> Set WiFi SSID/password in Settings and in <code>Sketch.ino</code>, upload firmware to ESP32, then enter ESP32 IP and click <em>Connect via WiFi</em>. For USB, use <em>Connect Serial</em>. Use <em>Start Demo</em> without hardware.
+      </div>
+    </footer>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>

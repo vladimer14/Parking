@@ -1,0 +1,10 @@
+﻿{
+  "name": "esp32-smart-parking",
+  "version": "1.0.0",
+  "private": true,
+  "author": "Kilo",
+  "dependencies": {
+    "LiquidCrystal_I2C": "*",
+    "ESP32Servo": "*"
+  }
+}
