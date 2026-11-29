@@ -4,15 +4,20 @@
   const TOTAL_SLOTS = 20;
   const HISTORY_KEY = "smart-parking-history-v1";
   const MAX_HISTORY = 50;
+  const WIFI_CONFIG_KEY = "smart-parking-wifi-v1";
+  const WIFI_POLL_MS = 2000;
 
   const state = {
     connected: false,
+    connectionType: null, // 'serial' | 'wifi' | 'demo'
     demo: false,
     demoTimer: null,
     port: null,
     reader: null,
     writer: null,
     readBuffer: "",
+    wifiTimer: null,
+    wifiConfig: loadWifiConfig(),
     status: {
       entryCm: null,
       exitCm: null,
@@ -22,6 +27,8 @@
       gate: "closed",
       auto: true,
       slots: Array(TOTAL_SLOTS).fill(false),
+      wifiConnected: false,
+      ip: "",
     },
   };
 
@@ -51,7 +58,41 @@
     resetBtn: document.getElementById("resetBtn"),
     clearHistoryBtn: document.getElementById("clearHistoryBtn"),
     historyBody: document.getElementById("historyBody"),
+    wifiBadge: document.getElementById("wifiBadge"),
+    wifiSsidInput: document.getElementById("wifiSsidInput"),
+    wifiPassInput: document.getElementById("wifiPassInput"),
+    espHostInput: document.getElementById("espHostInput"),
+    saveWifiBtn: document.getElementById("saveWifiBtn"),
+    connectWifiBtn: document.getElementById("connectWifiBtn"),
+    disconnectWifiBtn: document.getElementById("disconnectWifiBtn"),
+    copySketchConfigBtn: document.getElementById("copySketchConfigBtn"),
+    wifiHint: document.getElementById("wifiHint"),
   };
+
+  function loadWifiConfig() {
+    try {
+      const raw = localStorage.getItem(WIFI_CONFIG_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return {
+        ssid: typeof parsed.ssid === "string" ? parsed.ssid : "",
+        password: typeof parsed.password === "string" ? parsed.password : "",
+        host: typeof parsed.host === "string" ? parsed.host : "",
+      };
+    } catch {
+      return { ssid: "", password: "", host: "" };
+    }
+  }
+
+  function saveWifiConfig() {
+    localStorage.setItem(WIFI_CONFIG_KEY, JSON.stringify(state.wifiConfig));
+  }
+
+  function normalizeHost(host) {
+    const raw = String(host || "").trim();
+    if (!raw) return "";
+    const withProto = /^https?:\/\//i.test(raw) ? raw : `http://${raw}`;
+    return withProto.replace(/\/+$/, "");
+  }
 
   function nowTime() {
     return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -84,9 +125,9 @@
   }
 
   function eventClass(name) {
-    const n = name.toLowerCase();
-    if (n.includes("denied") || n.includes("full") || n.includes("error")) return "danger";
-    if (n.includes("manual") || n.includes("mode") || n.includes("reset")) return "warn";
+    const n = String(name).toLowerCase();
+    if (n.includes("denied") || n.includes("full") || n.includes("error") || n.includes("failed")) return "danger";
+    if (n.includes("manual") || n.includes("mode") || n.includes("reset") || n.includes("wifi")) return "warn";
     return "";
   }
 
@@ -124,11 +165,16 @@
     `).join("");
   }
 
-  function setConnection(connected, label) {
+  function setConnection(connected, label, type = null) {
     state.connected = connected;
-    el.connectionPill.classList.toggle("connected", connected || state.demo);
+    state.connectionType = connected ? type : (state.demo ? "demo" : null);
+    const pillActive = connected || state.demo;
+    el.connectionPill.classList.toggle("connected", pillActive);
     el.connectionText.textContent = label;
-    el.connectBtn.textContent = connected ? "Disconnect" : "Connect ESP32";
+    el.connectBtn.textContent = state.connectionType === "serial" ? "Disconnect Serial" : "Connect Serial";
+    el.connectWifiBtn.textContent = state.connectionType === "wifi" ? "Disconnect WiFi" : "Connect via WiFi";
+    el.wifiBadge.textContent = state.connectionType === "wifi" ? "WIFI CONNECTED" : "WIFI READY";
+    el.wifiBadge.classList.toggle("subtle", state.connectionType !== "wifi");
   }
 
   function render() {
@@ -169,6 +215,8 @@
       gate: data.gate === "open" ? "open" : "closed",
       auto: data.auto !== false,
       slots: slots.map(Boolean),
+      wifiConnected: Boolean(data.wifiConnected),
+      ip: typeof data.ip === "string" ? data.ip : state.status.ip,
     };
   }
 
@@ -188,15 +236,19 @@
 
   async function sendCommand(cmd) {
     const payload = JSON.stringify({ cmd }) + "\n";
-    if (state.writer) {
+    if (state.connectionType === "serial" && state.writer) {
       await state.writer.write(payload);
+      return;
+    }
+    if (state.connectionType === "wifi") {
+      await sendWifiCommand(cmd);
       return;
     }
     if (state.demo) {
       handleDemoCommand(cmd);
       return;
     }
-    addHistory("command not sent", "Connect ESP32 or start demo mode.", state.status.available);
+    addHistory("command not sent", "Connect ESP32 via WiFi/Serial or start demo mode.", state.status.available);
   }
 
   function handleDemoCommand(cmd) {
@@ -221,12 +273,13 @@
   }
 
   async function connectSerial() {
+    if (state.connectionType === "wifi") await disconnectWifi(false);
     if (!("serial" in navigator)) {
-      addHistory("serial unavailable", "Use Chrome or Edge for Web Serial, or start demo mode.");
-      alert("Web Serial is not available in this browser. Use Chrome/Edge, or click Start Demo.");
+      addHistory("serial unavailable", "Use Chrome or Edge for Web Serial, or connect via WiFi/demo.");
+      alert("Web Serial is not available in this browser. Use Chrome/Edge, or use WiFi/Demo mode.");
       return;
     }
-    if (state.connected) {
+    if (state.connectionType === "serial") {
       await disconnectSerial();
       return;
     }
@@ -235,7 +288,7 @@
       state.port = await navigator.serial.requestPort();
       await state.port.open({ baudRate: 115200 });
       state.writer = state.port.writable.getWriter();
-      setConnection(true, "Connected via Serial");
+      setConnection(true, "Connected via Serial", "serial");
       addHistory("serial connected", "ESP32 serial port opened.", state.status.available);
       readSerialLoop();
       await sendCommand("status");
@@ -246,7 +299,7 @@
     }
   }
 
-  async function disconnectSerial() {
+  async function disconnectSerial(log = true) {
     try {
       if (state.reader) { await state.reader.cancel(); state.reader.releaseLock(); }
       if (state.writer) { state.writer.releaseLock(); }
@@ -258,8 +311,8 @@
     state.reader = null;
     state.writer = null;
     state.readBuffer = "";
-    setConnection(false, "Disconnected");
-    addHistory("serial disconnected", "Serial port closed.", state.status.available);
+    if (state.connectionType === "serial") setConnection(false, "Disconnected");
+    if (log) addHistory("serial disconnected", "Serial port closed.", state.status.available);
   }
 
   async function readSerialLoop() {
@@ -279,7 +332,7 @@
           if (!line) continue;
           try {
             const data = JSON.parse(line);
-            if (data && data.type === "status") handleStatus(data);
+            if (data && (data.type === "status" || data.available !== undefined)) handleStatus(data);
           } catch {
             // ignore non-JSON serial lines
           }
@@ -288,9 +341,94 @@
     } catch (err) {
       console.warn("Serial read stopped", err);
     } finally {
-      if (state.connected) {
+      if (state.connectionType === "serial") {
         setConnection(false, "Disconnected");
       }
+    }
+  }
+
+  async function fetchWifiStatus() {
+    const host = normalizeHost(state.wifiConfig.host);
+    if (!host) throw new Error("ESP32 host/IP is not set.");
+    const res = await fetch(`${host}/api/status`, { method: "GET", cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (data && (data.type === "status" || data.available !== undefined)) handleStatus(data);
+    return data;
+  }
+
+  async function sendWifiCommand(cmd) {
+    const host = normalizeHost(state.wifiConfig.host);
+    if (!host) throw new Error("ESP32 host/IP is not set.");
+    const res = await fetch(`${host}/api/command?cmd=${encodeURIComponent(cmd)}`, { method: "GET", cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (data && (data.type === "status" || data.available !== undefined)) handleStatus(data);
+  }
+
+  async function connectWifi() {
+    if (state.connectionType === "serial") await disconnectSerial(false);
+    if (state.connectionType === "wifi") {
+      await disconnectWifi(true);
+      return;
+    }
+    state.wifiConfig.host = normalizeHost(el.espHostInput.value);
+    state.wifiConfig.ssid = el.wifiSsidInput.value.trim();
+    state.wifiConfig.password = el.wifiPassInput.value;
+    saveWifiConfig();
+    if (!state.wifiConfig.host) {
+      addHistory("wifi error", "Set ESP32 IP/host in Settings first.", state.status.available);
+      alert("Set the ESP32 IP/host in Settings, e.g. 192.168.1.50");
+      return;
+    }
+    try {
+      await fetchWifiStatus();
+      setConnection(true, `Connected via WiFi (${state.wifiConfig.host})`, "wifi");
+      addHistory("wifi connected", `ESP32 reachable at ${state.wifiConfig.host}`, state.status.available);
+      clearInterval(state.wifiTimer);
+      state.wifiTimer = setInterval(() => {
+        fetchWifiStatus().catch(err => {
+          console.warn("WiFi poll failed", err);
+          setConnection(false, "WiFi disconnected");
+          addHistory("wifi error", err.message || "Lost ESP32 connection.", state.status.available);
+          clearInterval(state.wifiTimer);
+          state.wifiTimer = null;
+        });
+      }, WIFI_POLL_MS);
+    } catch (err) {
+      console.error(err);
+      setConnection(false, "Disconnected");
+      addHistory("wifi error", err.message || "Failed to connect via WiFi.", state.status.available);
+      alert("Failed to connect to ESP32 over WiFi. Check IP, same network, and firmware WiFi settings.");
+    }
+  }
+
+  async function disconnectWifi(log = true) {
+    clearInterval(state.wifiTimer);
+    state.wifiTimer = null;
+    if (state.connectionType === "wifi") setConnection(false, "Disconnected");
+    if (log) addHistory("wifi disconnected", "WiFi polling stopped.", state.status.available);
+  }
+
+  function saveWifiSettings() {
+    state.wifiConfig.ssid = el.wifiSsidInput.value.trim();
+    state.wifiConfig.password = el.wifiPassInput.value;
+    state.wifiConfig.host = normalizeHost(el.espHostInput.value);
+    el.espHostInput.value = state.wifiConfig.host.replace(/^https?:\/\//i, "");
+    saveWifiConfig();
+    addHistory("wifi settings saved", "SSID/password/host saved in browser settings.", state.status.available);
+    el.wifiHint.textContent = "Settings saved. Make sure the same SSID/password are set in Sketch.ino and uploaded to ESP32.";
+  }
+
+  async function copySketchConfig() {
+    const ssid = el.wifiSsidInput.value.trim() || "YOUR_WIFI_SSID";
+    const pass = el.wifiPassInput.value || "YOUR_WIFI_PASSWORD";
+    const snippet = `const char* WIFI_SSID = "${ssid.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}";\nconst char* WIFI_PASSWORD = "${pass.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}";`;
+    try {
+      await navigator.clipboard.writeText(snippet);
+      addHistory("sketch config copied", "WiFi config snippet copied. Paste into Sketch.ino.", state.status.available);
+    } catch {
+      prompt("Copy this into Sketch.ino:", snippet);
     }
   }
 
@@ -334,7 +472,7 @@
       el.connectionPill.classList.remove("connected");
       el.connectionText.textContent = "Disconnected";
     } else {
-      el.connectionText.textContent = "Connected via Serial";
+      el.connectionText.textContent = state.connectionType === "serial" ? "Connected via Serial" : `Connected via WiFi (${state.wifiConfig.host})`;
     }
     addHistory("demo stopped", "Simulation ended.", state.status.available);
   }
@@ -392,6 +530,10 @@
 
   function bindEvents() {
     el.connectBtn.addEventListener("click", connectSerial);
+    el.connectWifiBtn.addEventListener("click", connectWifi);
+    el.disconnectWifiBtn.addEventListener("click", () => disconnectWifi(true));
+    el.saveWifiBtn.addEventListener("click", saveWifiSettings);
+    el.copySketchConfigBtn.addEventListener("click", copySketchConfig);
     el.demoBtn.addEventListener("click", startDemo);
     el.openGateBtn.addEventListener("click", () => sendCommand("open_gate"));
     el.closeGateBtn.addEventListener("click", () => sendCommand("close_gate"));
@@ -409,6 +551,9 @@
   }
 
   function init() {
+    el.wifiSsidInput.value = state.wifiConfig.ssid;
+    el.wifiPassInput.value = state.wifiConfig.password;
+    el.espHostInput.value = state.wifiConfig.host.replace(/^https?:\/\//i, "");
     bindEvents();
     renderHistory();
     render();

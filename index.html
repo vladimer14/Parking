@@ -23,7 +23,7 @@
           <span class="dot"></span>
           <span id="connectionText">Disconnected</span>
         </div>
-        <button class="btn primary" id="connectBtn">Connect ESP32</button>
+        <button class="btn primary" id="connectBtn">Connect Serial</button>
         <button class="btn ghost" id="demoBtn">Start Demo</button>
       </div>
     </header>
@@ -89,7 +89,35 @@
           <button class="btn" id="autoBtn">Auto Mode</button>
           <button class="btn danger" id="resetBtn">Reset System</button>
         </div>
-        <p class="hint">Manual controls send commands to the ESP32 over Web Serial. Auto mode lets sensors control the gate.</p>
+        <p class="hint">Manual controls send commands over WiFi (HTTP) or Web Serial, depending on the active connection.</p>
+      </section>
+
+      <section class="card panel settings-panel">
+        <div class="panel-head">
+          <h2>ESP32 Connection Settings</h2>
+          <span class="badge subtle" id="wifiBadge">WIFI READY</span>
+        </div>
+        <div class="settings-grid">
+          <label class="field">
+            <span>WiFi SSID</span>
+            <input type="text" id="wifiSsidInput" placeholder="Your WiFi name" autocomplete="off">
+          </label>
+          <label class="field">
+            <span>WiFi Password</span>
+            <input type="password" id="wifiPassInput" placeholder="Your WiFi password" autocomplete="off">
+          </label>
+          <label class="field full">
+            <span>ESP32 IP / Host</span>
+            <input type="text" id="espHostInput" placeholder="e.g. 192.168.1.50" autocomplete="off">
+          </label>
+        </div>
+        <div class="controls settings-actions">
+          <button class="btn primary" id="saveWifiBtn">Save WiFi Settings</button>
+          <button class="btn" id="connectWifiBtn">Connect via WiFi</button>
+          <button class="btn ghost" id="disconnectWifiBtn">Disconnect WiFi</button>
+          <button class="btn ghost" id="copySketchConfigBtn">Copy Sketch Config</button>
+        </div>
+        <p class="hint" id="wifiHint">Save WiFi credentials for dashboard use, set ESP32 IP, then connect via WiFi. Update the same SSID/password in <code>Sketch.ino</code> and upload to ESP32.</p>
       </section>
 
       <section class="card panel history-panel">
@@ -119,7 +147,7 @@
 
     <footer class="footer card">
       <div>
-        <strong>Integration:</strong> Open <code>firmware/diagram.json</code> in Wokwi, run the ESP32 sketch, then click <em>Connect ESP32</em> in Chrome/Edge and select the serial port. Use <em>Start Demo</em> to preview without hardware.
+        <strong>Integration:</strong> Set WiFi SSID/password in Settings and in <code>Sketch.ino</code>, upload firmware to ESP32, then enter ESP32 IP and click <em>Connect via WiFi</em>. For USB, use <em>Connect Serial</em>. Use <em>Start Demo</em> without hardware.
       </div>
     </footer>
   </div>
