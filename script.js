@@ -562,6 +562,11 @@
       el.lastEventTime.textContent = history[0].time;
     }
     addHistory("system ready", "Dashboard initialized.", state.status.available);
+
+    // Auto-connect to ESP32 over WiFi if a host is already saved
+    if (state.wifiConfig.host) {
+      connectWifi().catch(() => {});
+    }
   }
 
   init();
